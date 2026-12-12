@@ -136,14 +136,17 @@ class OpService : Service() {
             if (Fs.notifications) nm.notify(DONE + task.id, NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle(msg ?: job.doneText)
                 .setContentIntent(openApp()).setAutoCancel(true).build())
-            Handler(Looper.getMainLooper()).post { job.onDone(msg) }
+            Handler(Looper.getMainLooper()).post {
+                job.onDone(msg)
+                if (msg == null) android.widget.Toast.makeText(applicationContext, job.doneText, android.widget.Toast.LENGTH_SHORT).show()
+            }
             if (active.decrementAndGet() == 0) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
             else nm.notify(SVC_ID, summary())
         }.start()
     }
 
     private fun openApp() = PendingIntent.getActivity(
-        this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("showProgress", true),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

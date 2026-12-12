@@ -15,6 +15,7 @@ import android.content.Intent
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.draw.shadow
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloat
@@ -129,35 +130,42 @@ fun Crumbs(names: List<String>, onHome: () -> Unit, onPick: (Int) -> Unit, modif
 }
 
 /** Every dialog in the app: a rounded card floating at the bottom of the screen, above the keyboard. */
+/**
+ * Dialogs are drawn by [SheetHostLayer] inside the activity's own window instead of a platform Dialog window.
+ * A separate dialog window got no (or wrong) system-bar insets on some phones, which pushed the buttons off screen.
+ */
+class SheetEntry {
+    var content by mutableStateOf<(@Composable ColumnScope.() -> Unit)?>(null)
+    var onDismiss by mutableStateOf({})
+}
+
+object SheetHost { val entries = mutableStateListOf<SheetEntry>() }
+
 @Composable
 fun AppSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    androidx.compose.ui.window.Dialog(
-        onDismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        val none = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-        // Some devices deliver no system-bar insets to a dialog window, which pushed the buttons under the
-        // navigation bar. Fall back to the insets of the activity window and use the larger of the two.
-        val ctx = LocalContext.current
-        val cfg = LocalConfiguration.current
-        val d = LocalDensity.current
-        val act = remember(ctx) { var c = ctx; while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext; c as? android.app.Activity }
-        val bars = remember(cfg) {
-            val i = act?.window?.decorView?.let { androidx.core.view.ViewCompat.getRootWindowInsets(it) }
-                ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            Triple(i?.top ?: 0, i?.bottom ?: 0, 0)
-        }
-        Box(
-            Modifier.fillMaxSize().clickable(none, null, onClick = onDismiss)
-                .padding(top = with(d) { bars.first.toDp() }, bottom = with(d) { bars.second.toDp() })
-                .systemBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 16.dp),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Sheet)
-                    .clickable(none, null) {} // taps on the card must not dismiss it
-                    .verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp),
-                content = content,
-            )
+    val entry = remember { SheetEntry() }
+    SideEffect { entry.content = content; entry.onDismiss = onDismiss }
+    DisposableEffect(entry) { SheetHost.entries.add(entry); onDispose { SheetHost.entries.remove(entry) } }
+}
+
+/** Put once at the top of the activity's content, above everything else. */
+@Composable
+fun SheetHostLayer() {
+    SheetHost.entries.toList().forEach { e ->
+        key(e) {
+            val none = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            BackHandler(true) { e.onDismiss() }
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).clickable(none, null) { e.onDismiss() }
+                    .systemBarsPadding().imePadding().padding(16.dp),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Sheet)
+                        .clickable(none, null) {} // taps on the card must not dismiss it
+                        .verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp),
+                ) { e.content?.invoke(this) }
+            }
         }
     }
 }

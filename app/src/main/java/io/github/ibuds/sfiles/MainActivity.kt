@@ -48,15 +48,28 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         installCrashLog()
         Fs.init(this)
+        showProgressIfAsked(intent)
         Thread { ConnStore.all(this) }.start() // warm up the encrypted store off the main thread
         setContent {
             SFilesTheme {
                 Surface(Modifier.fillMaxSize(), color = Bg) {
                     if (granted) App(volTick) else PermissionGate()
                     CrashReportDialog()
+                    SheetHostLayer()
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        showProgressIfAsked(intent)
+    }
+
+    /** Tapping a progress notification brings back any copy cards the user hid. */
+    private fun showProgressIfAsked(i: Intent?) {
+        if (i?.getBooleanExtra("showProgress", false) == true) Ops.tasks.forEach { it.hidden = false }
     }
 
     override fun onResume() {
