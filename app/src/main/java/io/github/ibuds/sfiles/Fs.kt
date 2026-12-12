@@ -233,7 +233,7 @@ object Fs {
         )?.use { c ->
             while (c.moveToNext() && out.size < limit) {
                 val f = File(c.getString(0) ?: continue)
-                if (f.isFile && (showHidden || !f.name.startsWith(".")) && !smallFile(f)) out.add(entryOf(f))
+                if (f.isFile && f.absolutePath.startsWith(root.absolutePath + "/") && (showHidden || !f.name.startsWith(".")) && !smallFile(f)) out.add(entryOf(f))
             }
         }
         return out
@@ -249,7 +249,7 @@ object Fs {
         )?.use { c ->
             while (c.moveToNext() && out.size < n) {
                 val f = File(c.getString(0) ?: continue)
-                if (f.isFile && (showHidden || !f.name.startsWith(".")) && !smallFile(f)) out.add(entryOf(f))
+                if (f.isFile && f.absolutePath.startsWith(root.absolutePath + "/") && (showHidden || !f.name.startsWith(".")) && !smallFile(f)) out.add(entryOf(f))
             }
         }
         return out

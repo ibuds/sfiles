@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -26,14 +27,15 @@ fun FolderPicker(start: File, actionLabel: String, onDismiss: () -> Unit, onPick
     var cur by remember { mutableStateOf(start) }
     var tick by remember { mutableIntStateOf(0) }
     var newFolder by remember { mutableStateOf(false) }
-    val dirs = remember(cur, tick) { Fs.list(cur, SortBy.Name, true, Kind.All).filter { it.isDir } }
+    val dirs = remember(cur, tick) { Fs.list(cur, SortBy.Name, true, Kind.All) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss, containerColor = Sheet,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
     ) {
-        Column(Modifier.fillMaxHeight(0.9f)) {
+        // Fixed height: fillMaxHeight collapsed the list to nothing on some tall-screen devices
+        Column(Modifier.fillMaxWidth().height((androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.8f).dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Select folder", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 IconButton({ newFolder = true }) { Icon(Icons.Outlined.CreateNewFolder, null) }
@@ -52,7 +54,10 @@ fun FolderPicker(start: File, actionLabel: String, onDismiss: () -> Unit, onPick
             Breadcrumb(cur, { cur = it ?: Fs.root }, Modifier.padding(horizontal = 20.dp), bg = Chip)
             LazyColumn(Modifier.weight(1f)) {
                 items(dirs, key = { it.path }) { e ->
-                    EntryRow(e, false, false, onClick = { cur = e.file }, onLongClick = {})
+                    // files are shown for orientation but only folders can be opened
+                    Box(Modifier.then(if (e.isDir) Modifier else Modifier.alpha(0.4f))) {
+                        EntryRow(e, false, false, onClick = { if (e.isDir) cur = e.file }, onLongClick = {})
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

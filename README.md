@@ -28,7 +28,7 @@ Grab the latest signed APK from the [Releases page](https://github.com/ibuds/sfi
 Each release ships a `.sha256` file so you can verify the download:
 
 ```bash
-shasum -a 256 -c SFiles-1.0.3.apk.sha256
+shasum -a 256 -c SFiles-1.0.4.apk.sha256
 ```
 
 ## Screenshots

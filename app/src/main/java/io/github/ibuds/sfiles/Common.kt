@@ -38,6 +38,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -133,8 +135,21 @@ fun AppSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit)
         onDismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         val none = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        // Some devices deliver no system-bar insets to a dialog window, which pushed the buttons under the
+        // navigation bar. Fall back to the insets of the activity window and use the larger of the two.
+        val ctx = LocalContext.current
+        val cfg = LocalConfiguration.current
+        val d = LocalDensity.current
+        val act = remember(ctx) { var c = ctx; while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext; c as? android.app.Activity }
+        val bars = remember(cfg) {
+            val i = act?.window?.decorView?.let { androidx.core.view.ViewCompat.getRootWindowInsets(it) }
+                ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            Triple(i?.top ?: 0, i?.bottom ?: 0, 0)
+        }
         Box(
-            Modifier.fillMaxSize().clickable(none, null, onClick = onDismiss).systemBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 16.dp),
+            Modifier.fillMaxSize().clickable(none, null, onClick = onDismiss)
+                .padding(top = with(d) { bars.first.toDp() }, bottom = with(d) { bars.second.toDp() })
+                .systemBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 16.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
             Column(
