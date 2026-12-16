@@ -37,6 +37,7 @@ import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -193,6 +194,9 @@ fun Thumb(file: File, modifier: Modifier = Modifier, remote: Boolean = false) {
     }
 }
 
+/** Opacity of hidden (dot-named) files and folders when Show hidden files is on. */
+const val HIDDEN_ALPHA = 0.45f
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EntryRow(
@@ -204,6 +208,7 @@ fun EntryRow(
     Column(if (min) modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(if (selected) Tint else Card) else modifier) {
     Row(
         Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .alpha(if (e.name.startsWith(".")) HIDDEN_ALPHA else 1f) // hidden items, shown by the toggle, are greyed out
             .padding(start = if (min) 12.dp else 16.dp, end = if (min) 16.dp else 24.dp).height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -242,7 +247,7 @@ fun EntryRow(
 @Composable
 fun GridTile(e: Entry, selectMode: Boolean, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier.padding(4.dp).clip(RoundedCornerShape(14.dp)).background(if (selected) Tint else Color.Transparent).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().alpha(if (e.name.startsWith(".")) HIDDEN_ALPHA else 1f).padding(horizontal = 6.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
                 if (e.isDir) {
                     if (Fs.minimal) Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Tint), contentAlignment = Alignment.Center) {

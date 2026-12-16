@@ -174,7 +174,36 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
         }
         SectionTitle("About", Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp))
-        SettingsCard { ChoiceRow("Version", version, accent = false) {} }
+        var check by remember { mutableStateOf<String?>(null) }
+        var found by remember { mutableStateOf<Updates.Release?>(null) }
+        val scope = rememberCoroutineScope()
+        fun runCheck() {
+            check = "Checking…"
+            scope.launch {
+                check = try {
+                    val latest = withContext(Dispatchers.IO) { Updates.fetch() }
+                    if (Updates.isNewer(latest.version, Updates.current(ctx))) { found = latest; "SFiles ${latest.version} is available. Tap to download and install." }
+                    else "You have the latest version"
+                } catch (e: Exception) { "Couldn't reach GitHub. Check your connection." }
+            }
+        }
+        LaunchedEffect(Unit) { runCheck() } // opening Settings always checks
+        SettingsCard {
+            ChoiceRow("Version", version, accent = false) {}
+            SettingsDivider()
+            ChoiceRow(
+                if (found != null) "Update to ${found!!.version}" else "Check for updates",
+                check ?: "Look for a newer release on GitHub",
+                accent = found != null,
+            ) {
+                val r = found
+                if (r != null) Updates.downloadAndInstall(ctx, r) else runCheck()
+            }
+            SettingsDivider()
+            ToggleRow("Check for updates automatically", Updates.auto, "Asks GitHub for the latest release each time SFiles opens. Nothing else is sent.") { Updates.setAuto(ctx, it) }
+            SettingsDivider()
+            ChoiceRow("Download latest APK", "github.com/ibuds/sfiles") { Updates.openInBrowser(ctx, Updates.LATEST_APK) }
+        }
         Spacer(Modifier.height(32.dp))
     }
     if (themeDialog) PickDialog("Theme", modes, Fs.themeMode, { Fs.updateThemeMode(it) }) { themeDialog = false }

@@ -23,12 +23,12 @@ Kotlin · Jetpack Compose · zero ads · zero uploads
 
 ## Download
 
-Grab the latest signed APK from the [Releases page](https://github.com/ibuds/sfiles/releases/latest) and open it on your phone. Android will ask you to allow installs from your browser or file app the first time.
+Grab the latest signed APK from the [Releases page](https://github.com/ibuds/sfiles/releases/latest), or use the direct link that always points to the newest build: [SFiles.apk](https://github.com/ibuds/sfiles/releases/latest/download/SFiles.apk). Open it on your phone. Android will ask you to allow installs from your browser or file app the first time.
 
 Each release ships a `.sha256` file so you can verify the download:
 
 ```bash
-shasum -a 256 -c SFiles-1.0.6.apk.sha256
+shasum -a 256 -c SFiles-1.0.7.apk.sha256
 ```
 
 ## Screenshots
@@ -53,6 +53,7 @@ Captured on Android 8.0 (the minimum supported version) and Android 17.
 - Favorites on Home, plus Hide / Unhide for any file or folder
 - Hidden files toggle (Hide renames an item to start with `.`) and a Hide file extensions toggle
 - Light, dark and follow-device themes
+- Update check: a card on Home when a new release is out, downloaded and installed from inside the app
 
 ### Operate
 
@@ -122,7 +123,7 @@ sfiles/
 | | |
 | --- | --- |
 | **Permission** | "All files access" (`MANAGE_EXTERNAL_STORAGE`), because browsing and managing every folder is the core purpose of a file manager |
-| **Network** | Nothing is uploaded anywhere. Network storage connects only to servers you add yourself |
+| **Network** | Nothing is uploaded anywhere. Network storage connects only to servers you add yourself. The update check asks GitHub for the latest release when SFiles or its Settings opens; the automatic check can be turned off |
 | **Credentials** | Saved passwords are stored encrypted on the device |
 
 ## Support

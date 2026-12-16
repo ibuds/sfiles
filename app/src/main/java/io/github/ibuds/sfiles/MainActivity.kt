@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
         installCrashLog()
         Fs.init(this)
         showProgressIfAsked(intent)
+        Updates.autoCheck(this)
         Thread { ConnStore.all(this) }.start() // warm up the encrypted store off the main thread
         setContent {
             SFilesTheme {

@@ -1,5 +1,6 @@
 package io.github.ibuds.sfiles
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -122,6 +123,12 @@ fun TransferChecks(files: List<File>, target: File, move: Boolean, onCancel: () 
         )
         Spacer(Modifier.height(6.dp))
         Text("in ${target.name.ifEmpty { Fs.volumeOf(target).label }}", color = Muted, fontSize = 14.sp)
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            Compare("Already there", existing, Modifier.weight(1f))
+            Box(Modifier.padding(horizontal = 12.dp).width(1.dp).fillMaxHeight().background(Divider))
+            Compare(if (move) "Moving" else "Copying", next, Modifier.weight(1f))
+        }
         Spacer(Modifier.height(12.dp))
         if (sameKind) ClashOption(if (folder) "Merge" else "Replace", if (folder) "Add its contents. Files with the same name are replaced." else "Overwrite the file in this folder.") { pick(Clash.Replace) }
         ClashOption("Keep both", "Save as \"${Fs.unique(target, next.name).name}\".") { pick(Clash.KeepBoth) }
@@ -135,6 +142,22 @@ fun TransferChecks(files: List<File>, target: File, move: Boolean, onCancel: () 
             Text("Apply to all $left items", fontSize = 15.sp)
         }
         DialogButtonRow(null) { TextButton(onCancel) { Text("Cancel ${verb}") } }
+    }
+}
+
+/** Size and date of one side of a name clash; the larger / newer value is bold so the difference stands out. */
+@Composable
+private fun Compare(label: String, f: File, modifier: Modifier) {
+    val size by produceState<Long?>(null, f) { value = withContext(Dispatchers.IO) { Fs.treeSize(f) } }
+    Column(modifier) {
+        Text(label, fontSize = 13.sp, color = Muted)
+        Spacer(Modifier.height(4.dp))
+        Text(size?.let(::formatSize) ?: "…", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(formatDate(f.lastModified()), fontSize = 14.sp)
+        if (f.isDirectory) {
+            val n by produceState<Int?>(null, f) { value = withContext(Dispatchers.IO) { f.walkTopDown().count { it.isFile } } }
+            Text(n?.let { if (it == 1) "1 file" else "$it files" } ?: "", fontSize = 14.sp, color = Muted)
+        }
     }
 }
 

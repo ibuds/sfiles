@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -62,6 +63,20 @@ fun HomeScreen(volTick: Int, onVoice: () -> Unit, onRecent: () -> Unit, onFavori
                 OverflowMenu { close -> MenuItem("Settings") { close(); onSettings() } }
             }
             Column(Modifier.padding(horizontal = 16.dp)) {
+            Updates.available?.let { r ->
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 4.dp)) {
+                        Text("Update available", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text("SFiles ${r.version} is out. You have ${Updates.current(ctx)}.", fontSize = 14.sp, color = Muted)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton({ Updates.skip(ctx, r) }) { Text("Later", color = Muted) }
+                            TextButton({ Updates.openInBrowser(ctx, r.pageUrl) }) { Text("What's new", color = Accent) }
+                            TextButton({ Updates.available = null; Updates.downloadAndInstall(ctx, r) }) { Text("Update", color = Accent, fontWeight = FontWeight.SemiBold) }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
             // Categories
             Card {
                 Column(Modifier.padding(vertical = 8.dp, horizontal = 12.dp)) {
