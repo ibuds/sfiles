@@ -28,7 +28,7 @@ Grab the latest signed APK from the [Releases page](https://github.com/ibuds/sfi
 Each release ships a `.sha256` file so you can verify the download:
 
 ```bash
-shasum -a 256 -c SFiles-1.0.5.apk.sha256
+shasum -a 256 -c SFiles-1.0.6.apk.sha256
 ```
 
 ## Screenshots
@@ -58,6 +58,7 @@ Captured on Android 8.0 (the minimum supported version) and Android 17.
 
 - Multi-select: long-press, then slide across rows or tiles to select a range
 - Move, copy, share, delete, rename, compress (zip) and file details, also for several items at once (total size, dates, file count)
+- Copy and move check first: name clashes (replace, merge, keep both, skip, apply to all), free space, and files over 4 GB going to FAT32 drives
 - Several operations at once, each with its own card and notification, remaining time and item count
 - Progress for copy, move, compress, delete and restore, in the app and in a notification, with a Cancel button
 - Trash with 30-day retention (internal storage); permanent delete on removable drives

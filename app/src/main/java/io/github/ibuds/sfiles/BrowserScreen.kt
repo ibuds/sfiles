@@ -72,6 +72,7 @@ private sealed interface Dlg {
     object Unmount : Dlg
     object NewFolder : Dlg
     data class Pick(val move: Boolean) : Dlg
+    data class Check(val move: Boolean, val files: List<File>, val target: File) : Dlg
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -253,22 +254,25 @@ fun BrowserScreen(
                         name, { name = it }, autoFocus = true, selectAll = true,
                         suffix = { if (keepExt) Text("." + d.e.file.extension, color = Muted) },
                         supporting = {
-                            if (name.startsWith(".")) Text("Names starting with a dot are hidden.")
+                            val bad = nameProblem(d.e.file.parentFile ?: Fs.root, finalName, d.e.name)
+                            if (bad != null) Text(bad, color = MaterialTheme.colorScheme.error)
+                            else if (name.startsWith(".")) Text("Names starting with a dot are hidden.")
                             else if (!keepExt && !d.e.isDir && File(name).extension != d.e.file.extension) Text("Changing the extension changes how this file opens.")
                         },
                     )
                 },
-                confirmButton = { TextButton({ dlg = null; work { if (Fs.rename(d.e.file, finalName)) null else "Couldn't rename" } }, enabled = name.isNotBlank() && finalName != d.e.name) { Text("Rename") } },
+                confirmButton = { TextButton({ dlg = null; work { if (Fs.rename(d.e.file, finalName)) null else "Couldn't rename" } }, enabled = name.isNotBlank() && finalName != d.e.name && nameProblem(d.e.file.parentFile ?: Fs.root, finalName, d.e.name) == null) { Text("Rename") } },
                 dismissButton = { TextButton({ dlg = null }) { Text("Cancel") } },
             )
         }
         Dlg.NewFolder -> {
             var n by remember { mutableStateOf("") }
+            val bad = nameProblem(dir!!, n)
             AppDialog(
                 onDismissRequest = { dlg = null }, containerColor = Sheet, shape = RoundedCornerShape(28.dp),
                 title = { Text("Create folder", fontWeight = FontWeight.Bold) },
-                text = { AppTextField(n, { n = it }, placeholder = "Folder name", autoFocus = true) },
-                confirmButton = { TextButton({ dlg = null; work { if (n.isNotBlank() && File(dir!!, n).mkdirs()) null else "Couldn't create folder" } }, enabled = n.isNotBlank()) { Text("Create") } },
+                text = { AppTextField(n, { n = it }, placeholder = "Folder name", autoFocus = true, supporting = bad?.let { { Text(it, color = MaterialTheme.colorScheme.error) } }) },
+                confirmButton = { TextButton({ dlg = null; work { if (n.isNotBlank() && File(dir, n.trim()).mkdirs()) null else "Couldn't create folder" } }, enabled = n.isNotBlank() && bad == null) { Text("Create") } },
                 dismissButton = { TextButton({ dlg = null }) { Text("Cancel") } },
             )
         }
@@ -298,16 +302,29 @@ fun BrowserScreen(
         Dlg.Unmount -> DriveSettingsDialog(true) { dlg = null }
         is Dlg.Pick -> FolderPicker(
             start = dir ?: Fs.root, actionLabel = if (d.move) "Move here" else "Copy here",
-            onDismiss = { dlg = null },
-            onPicked = { target ->
-                dlg = null; val files = sel.map { it.file }
-                val verb = if (d.move) "Moving" else "Copying"
-                op("$verb ${itemsText(files.size)}", "${if (d.move) "Moved" else "Copied"} ${itemsText(files.size)}", files) { cb ->
-                    val ok = files.all { if (d.move) Fs.move(it, target, cb) else Fs.copy(it, target, cb) }
-                    if (ok) null else "Some items couldn't be ${if (d.move) "moved" else "copied"}"
-                }
-            },
+            onDismiss = { dlg = null }, disabledIn = if (d.move) dir else null,
+            onPicked = { target -> dlg = Dlg.Check(d.move, sel.map { it.file }, target) },
         )
+        is Dlg.Check -> TransferChecks(d.files, d.target, d.move, { dlg = null }) { plan ->
+            dlg = null
+            val n = plan.items.count { it.second != Clash.Skip }
+            if (n == 0) { clear(); return@TransferChecks }
+            val verb = if (d.move) "Moving" else "Copying"
+            op("$verb ${itemsText(n)}", "${if (d.move) "Moved" else "Copied"} ${itemsText(n)}", plan.items.map { it.first }) { cb ->
+                // keep going after a failure so one bad item doesn't stop the rest
+                val errors = ArrayList<String>()
+                plan.items.forEach { (f, how) ->
+                    try { if (!Fs.place(f, d.target, how, d.move, cb, plan.skip)) errors += "" }
+                    catch (e: OpCancelled) { throw e } catch (e: Exception) { errors += e.message.orEmpty() }
+                }
+                when {
+                    errors.size == 1 && errors[0].isNotEmpty() -> errors[0]
+                    errors.isNotEmpty() -> "${itemsText(errors.size)} couldn't be ${if (d.move) "moved" else "copied"}"
+                    plan.skip.isNotEmpty() -> "${if (d.move) "Moved" else "Copied"}, skipped ${itemsText(plan.skip.size)} over 4 GB"
+                    else -> null
+                }
+            }
+        }
         null -> {}
     }
 }

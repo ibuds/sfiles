@@ -15,6 +15,8 @@ import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
+/** What to do when a copied or moved item's name already exists in the target folder. */
+enum class Clash { KeepBoth, Replace, Skip }
 enum class SortBy(val label: String) { Name("Name"), Type("Type"), Date("Date"), Size("Size") }
 enum class Kind(val label: String) { All("All"), Images("Images"), Videos("Videos"), Audio("Audio"), Docs("Documents"), Apk("Install files"), Other("Other") }
 enum class Category(val label: String) { Downloads("Downloads"), Docs("Docs"), Images("Images"), Audio("Audio"), Videos("Videos"), Apk("Install files"), Recent("Recent files"), Favorites("Favorites") }
@@ -288,32 +290,85 @@ object Fs {
     private fun intoSelf(src: File, dstDir: File) =
         src.isDirectory && (dstDir.absolutePath == src.absolutePath || dstDir.absolutePath.startsWith(src.absolutePath + "/"))
 
-    private fun copyTree(s: File, t: File, onBytes: (Long) -> Unit): Boolean {
+    private fun copyTree(s: File, t: File, onBytes: (Long) -> Unit, skip: Set<File> = emptySet()): Boolean {
+        if (s in skip) { onBytes(s.length()); return true }
         if (s.isDirectory) {
             if (!t.mkdirs() && !t.isDirectory) return false
             var ok = true
-            s.listFiles()?.forEach { ok = copyTree(it, File(t, it.name), onBytes) && ok }
+            s.listFiles()?.forEach { ok = copyTree(it, File(t, it.name), onBytes, skip) && ok }
             return ok
         }
-        s.inputStream().use { i -> t.outputStream().use { o ->
-            val buf = ByteArray(256 * 1024)
-            while (true) { val n = i.read(buf); if (n < 0) break; o.write(buf, 0, n); onBytes(n.toLong()) }
-        } }
+        try {
+            s.inputStream().use { i -> t.outputStream().use { o ->
+                val buf = ByteArray(256 * 1024)
+                while (true) { val n = i.read(buf); if (n < 0) break; o.write(buf, 0, n); onBytes(n.toLong()) }
+            } }
+        } catch (e: java.io.IOException) {
+            t.delete() // no half-written files left behind
+            // the drive's filesystem wasn't detected up front, but this is the FAT32 limit
+            if (s.length() > FAT32_MAX) throw java.io.IOException("${s.name} is 4 GB or larger, which this drive can't store")
+            throw e
+        }
         return true
     }
 
-    fun copy(src: File, dstDir: File, onBytes: (Long) -> Unit = {}): Boolean {
+    fun copy(src: File, dstDir: File, onBytes: (Long) -> Unit = {}): Boolean = place(src, dstDir, Clash.KeepBoth, false, onBytes)
+    fun move(src: File, dstDir: File, onBytes: (Long) -> Unit = {}): Boolean = place(src, dstDir, Clash.KeepBoth, true, onBytes)
+
+    /**
+     * Copies or moves [src] into [dstDir]. When the name is taken, [clash] decides: keep both ("name (1)"),
+     * replace (folders are merged, files overwritten only once the new copy is complete) or skip.
+     * Files in [skip] are left out (e.g. files too large for a FAT32 drive).
+     */
+    fun place(src: File, dstDir: File, clash: Clash, move: Boolean, onBytes: (Long) -> Unit = {}, skip: Set<File> = emptySet()): Boolean {
         if (intoSelf(src, dstDir)) return false
-        val t = unique(dstDir, src.name)
-        try { return copyTree(src, t, onBytes) } catch (e: OpCancelled) { t.deleteRecursively(); throw e }
+        if (move && src.parentFile?.absolutePath == dstDir.absolutePath) return true // already there
+        val same = File(dstDir, src.name)
+        val taken = same.exists() && same.absolutePath != src.absolutePath
+        if (taken && clash == Clash.Skip) { onBytes(treeSize(src)); return true }
+        // a file never replaces a folder (or the reverse): that case keeps both instead
+        if (taken && clash == Clash.Replace && src.isDirectory == same.isDirectory) {
+            if (src.isDirectory) { // merge, replacing clashing names inside
+                var ok = true
+                src.listFiles()?.forEach { ok = place(it, same, Clash.Replace, move, onBytes, skip) && ok }
+                if (move && ok) src.delete()
+                return ok
+            }
+            if (src in skip) { onBytes(src.length()); return true }
+            // write next to it first, so a failed or cancelled transfer never costs the existing file
+            val tmp = unique(dstDir, ".sfiles-part-${src.name}")
+            val ok = try { transfer(src, tmp, move, onBytes, skip) } catch (e: OpCancelled) { tmp.deleteRecursively(); throw e }
+            if (!ok) { tmp.deleteRecursively(); return false }
+            same.deleteRecursively()
+            return tmp.renameTo(same)
+        }
+        val t = if (taken || same.absolutePath == src.absolutePath) unique(dstDir, src.name) else same
+        try { return transfer(src, t, move, onBytes, skip) } catch (e: OpCancelled) { t.deleteRecursively(); throw e }
     }
 
-    fun move(src: File, dstDir: File, onBytes: (Long) -> Unit = {}): Boolean {
-        if (intoSelf(src, dstDir)) return false
-        val t = unique(dstDir, src.name)
-        if (src.renameTo(t)) return true
-        try { return copyTree(src, t, onBytes) && src.deleteRecursively() } catch (e: OpCancelled) { t.deleteRecursively(); throw e }
+    /** [t] does not exist yet. */
+    private fun transfer(src: File, t: File, move: Boolean, onBytes: (Long) -> Unit, skip: Set<File>): Boolean {
+        if (move && skip.isEmpty() && src.renameTo(t)) { onBytes(treeSize(t)); return true }
+        val ok = copyTree(src, t, onBytes, skip)
+        if (move && ok) {
+            if (skip.isEmpty()) return src.deleteRecursively()
+            src.walkBottomUp().forEach { if (it !in skip && (it.isFile || it.list().isNullOrEmpty())) it.delete() }
+        }
+        return ok
     }
+
+    /** FAT32 can't hold files of 4 GB or more. */
+    const val FAT32_MAX = 4L * 1024 * 1024 * 1024 - 1
+
+    /** Files in [files] (searched inside folders too) that can't be stored on the volume of [dstDir]. */
+    fun tooLargeFor(dstDir: File, files: List<File>): List<File> {
+        if (volumeOf(dstDir).fs != "FAT32") return emptyList()
+        return files.flatMap { f -> if (f.isFile) listOf(f) else f.walkTopDown().filter { it.isFile }.toList() }.filter { it.length() > FAT32_MAX }
+    }
+
+    fun freeSpace(dir: File): Long = try { StatFs(dir.absolutePath).availableBytes } catch (_: Exception) { Long.MAX_VALUE }
+
+    fun isInsideOrSelf(src: File, dstDir: File) = intoSelf(src, dstDir)
 
     /** Never creates a trash folder on removable drives: those items are deleted permanently. */
     fun trash(src: File, onBytes: (Long) -> Unit = {}): Boolean {

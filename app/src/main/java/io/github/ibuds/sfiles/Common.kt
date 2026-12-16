@@ -137,14 +137,16 @@ fun Crumbs(names: List<String>, onHome: () -> Unit, onPick: (Int) -> Unit, modif
 class SheetEntry {
     var content by mutableStateOf<(@Composable ColumnScope.() -> Unit)?>(null)
     var onDismiss by mutableStateOf({})
+    /** false: the content brings its own scrolling list and padding (the folder picker). */
+    var plain by mutableStateOf(false)
 }
 
 object SheetHost { val entries = mutableStateListOf<SheetEntry>() }
 
 @Composable
-fun AppSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun AppSheet(onDismiss: () -> Unit, plain: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val entry = remember { SheetEntry() }
-    SideEffect { entry.content = content; entry.onDismiss = onDismiss }
+    SideEffect { entry.content = content; entry.onDismiss = onDismiss; entry.plain = plain }
     DisposableEffect(entry) { SheetHost.entries.add(entry); onDispose { SheetHost.entries.remove(entry) } }
 }
 
@@ -163,7 +165,7 @@ fun SheetHostLayer() {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Sheet)
                         .clickable(none, null) {} // taps on the card must not dismiss it
-                        .verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp),
+                        .then(if (e.plain) Modifier else Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp)),
                 ) { e.content?.invoke(this) }
             }
         }
@@ -313,6 +315,21 @@ fun EmptyState(title: String, body: String? = null, modifier: Modifier = Modifie
         }
         if (action != null) { Spacer(Modifier.height(24.dp)); action() }
     }
+}
+
+/**
+ * Why [name] can't be used in [dir], or null if it can. [current] is the item being renamed, which may keep its
+ * own name in a different case. USB drives (FAT32, exFAT, NTFS) also refuse \ : * ? " < > |.
+ */
+fun nameProblem(dir: java.io.File, name: String, current: String? = null): String? {
+    val n = name.trim()
+    if (n.isEmpty()) return null
+    if (n == "." || n == "..") return "This name is reserved"
+    if ('/' in n) return "Names can't contain /"
+    if (Fs.volumeOf(dir).removable && n.any { it in "\\:*?\"<>|" }) return "This drive doesn't allow \\ : * ? \" < > |"
+    if (current != null && n.equals(current, ignoreCase = true)) return null
+    if (java.io.File(dir, n).exists()) return "A file or folder with this name already exists"
+    return null
 }
 
 fun itemsText(n: Int) = if (n == 1) "1 item" else "$n items"
